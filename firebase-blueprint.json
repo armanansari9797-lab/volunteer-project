@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "NeedReport": {
+      "title": "Need Report",
+      "description": "A field report documenting a specific community need.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "type": "object",
+          "description": "GPS coordinates and address details."
+        },
+        "needType": {
+          "type": "string",
+          "enum": ["health", "food", "education", "infrastructure", "disaster", "other"]
+        },
+        "severity": {
+          "type": "integer",
+          "description": "1 to 5 scale of severity."
+        },
+        "population": {
+          "type": "integer",
+          "description": "Estimated number of people affected."
+        },
+        "urgency": {
+          "type": "integer",
+          "description": "1 to 5 scale of urgency."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "assigned", "completed"]
+        },
+        "description": {
+          "type": "string"
+        },
+        "photoUrl": {
+          "type": "string"
+        },
+        "fieldWorkerId": {
+          "type": "string"
+        },
+        "priorityScore": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["needType", "severity", "population", "urgency", "status", "fieldWorkerId"]
+    },
+    "Volunteer": {
+      "title": "Volunteer Profile",
+      "description": "Information about a volunteer and their capabilities.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "skills": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "availability": {
+          "type": "string"
+        },
+        "location": {
+          "type": "object"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "preferences": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["userId", "status"]
+    },
+    "Task": {
+      "title": "Assigned Task",
+      "description": "A mapping of a volunteer to a need report or requirement.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string"
+        },
+        "requirementId": {
+          "type": "string"
+        },
+        "volunteerId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "completed", "cancelled"]
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "feedback": {
+          "type": "object",
+          "properties": {
+            "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "comment": { "type": "string" },
+            "submittedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      },
+      "required": ["reportId", "volunteerId", "status", "assignedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Core identity information for any type of user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "field_worker", "volunteer", "organizer"]
+        },
+        "verified": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "photoURL": { "type": "string" },
+        "organizerData": {
+          "type": "object",
+          "properties": {
+            "orgName": { "type": "string" },
+            "regNumber": { "type": "string" },
+            "officialEmail": { "type": "string" },
+            "address": { "type": "string" },
+            "website": { "type": "string" },
+            "docUrl": { "type": "string" }
+          }
+        },
+        "volunteerData": {
+          "type": "object",
+          "properties": {
+            "skills": { "type": "array", "items": { "type": "string" } },
+            "location": { "type": "string" },
+            "availability": { "type": "string" },
+            "idProofData": { "type": "string", "description": "Base64 encoded ID proof image." }
+          }
+        }
+      },
+      "required": ["userId", "email", "role"]
+    },
+    "RequirementPost": {
+      "title": "Requirement Post",
+      "description": "A formalized request for help from an organization.",
+      "type": "object",
+      "properties": {
+        "orgName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "location": { "type": "object" },
+        "needType": { "type": "string", "enum": ["food", "medical", "teaching", "disaster", "elderly", "logistics", "other"] },
+        "description": { "type": "string" },
+        "populationAffected": { "type": "integer" },
+        "urgency": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "requiredSkills": { "type": "array", "items": { "type": "string" } },
+        "volunteersNeeded": { "type": "integer" },
+        "preferredTime": { "type": "string" },
+        "duration": { "type": "string" },
+        "resources": {
+          "type": "object",
+          "properties": {
+            "medicines": { "type": "boolean" },
+            "foodKits": { "type": "boolean" },
+            "transport": { "type": "boolean" },
+            "clothes": { "type": "boolean" },
+            "shelter": { "type": "boolean" }
+          }
+        },
+        "status": { "type": "string", "enum": ["pending", "active", "completed"] },
+        "priorityScore": { "type": "number" },
+        "organizerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgName", "needType", "urgency", "organizerId", "status"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "A message sent in a task or requirement chat.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["text", "system"] }
+      },
+      "required": ["senderId", "senderName", "content", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/requirements/{requirementId}": {
+      "schema": "RequirementPost",
+      "description": "Formal requests from organizations."
+    },
+    "/requirements/{requirementId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Messages for a specific requirement mission."
+    },
+    "/reports/{reportId}": {
+      "schema": "NeedReport",
+      "description": "Collection of community need reports."
+    },
+    "/reports/{reportId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Messages for a specific field report."
+    },
+    "/volunteers/{userId}": {
+      "schema": "Volunteer",
+      "description": "Volunteer-specific metadata and status."
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Assigned tasks connecting volunteers to needs."
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles for auth and access control."
+    }
+  }
+}

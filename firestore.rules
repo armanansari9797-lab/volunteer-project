@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Primitives
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && (request.auth.token.email_verified == true || request.auth.providerId == 'google.com'); }
+    function getUserData() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return isVerified() && getUserData().role == 'admin'; }
+    function isWorker() { return isVerified() && (getUserData().role == 'field_worker' || getUserData().role == 'admin'); }
+    function isVolunteer() { return isVerified() && (getUserData().role == 'volunteer' || getUserData().role == 'admin'); }
+    function isOrganizer() { return isVerified() && (getUserData().role == 'organizer' || getUserData().role == 'admin'); }
+    function isVerifiedOrganizer() { return isOrganizer() && getUserData().verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // --- Entity Specific Helpers ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'email', 'role']) &&
+             data.userId == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             (data.role in ['admin', 'field_worker', 'volunteer', 'organizer']) &&
+             (!data.keys().hasAny(['verified']) || data.verified == false || isAdmin());
+    }
+
+    function isValidRequirement(data) {
+      return data.keys().hasAll(['orgName', 'needType', 'urgency', 'organizerId', 'status']) &&
+             data.organizerId == request.auth.uid &&
+             data.status in ['pending', 'active', 'completed'];
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['needType', 'severity', 'population', 'urgency', 'status', 'fieldWorkerId']) &&
+             data.needType in ['health', 'food', 'education', 'infrastructure', 'disaster', 'other'] &&
+             data.severity is int && data.severity >= 1 && data.severity <= 5 &&
+             data.population is int && data.population >= 1 &&
+             data.urgency is int && data.urgency >= 1 && data.urgency <= 5 &&
+             data.status in ['pending', 'assigned', 'completed'] &&
+             data.fieldWorkerId == request.auth.uid;
+    }
+
+    function isValidTask(data) {
+      return (data.keys().hasAll(['reportId', 'volunteerId', 'status', 'assignedAt']) || 
+              data.keys().hasAll(['requirementId', 'volunteerId', 'status', 'assignedAt'])) &&
+             data.volunteerId == request.auth.uid &&
+             data.status in ['active', 'completed', 'cancelled'] &&
+             (!data.keys().hasAny(['feedback']) || (
+               data.feedback.rating is int && data.feedback.rating >= 1 && data.feedback.rating <= 5 &&
+               data.feedback.comment is string && data.feedback.comment.size() <= 1000
+             ));
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'content', 'timestamp']) &&
+             data.senderId == request.auth.uid &&
+             data.content is string && data.content.size() <= 2000;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isVerified();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
+        incoming().role in ['volunteer', 'organizer'] || 
+        request.auth.token.email == 'armanma25hds@student.mes.ac.in'
+      );
+      allow update: if isVerified() && isValidId(userId) && (
+        (isOwner(userId) && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'phone', 'organizerData', 'volunteerData'])) ||
+          (request.auth.token.email == 'armanma25hds@student.mes.ac.in' && 
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'phone', 'role', 'verified', 'organizerData', 'volunteerData']))
+        )) ||
+        isAdmin()
+      );
+    }
+
+    // 2. Need Reports
+    match /reports/{reportId} {
+      allow list: if isVerified();
+      allow get: if isVerified() && isValidId(reportId);
+      allow create: if isWorker() && isValidId(reportId) && isValidReport(incoming());
+      allow update: if isVerified() && isValidId(reportId) && (
+        // Action: Self update (Field Worker)
+        (isOwner(existing().fieldWorkerId) && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'severity', 'population', 'urgency', 'updatedAt', 'priorityScore', 'reasoning', 'suggestedAction'])) ||
+        // Action: Assign (Triggered by volunteer app)
+        (isVolunteer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status == 'assigned') ||
+        // Action: Complete
+        (isVolunteer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status == 'completed') ||
+        isAdmin()
+      );
+
+      match /messages/{msgId} {
+        allow read: if isVerified();
+        allow create: if isVerified() && isValidMessage(incoming());
+      }
+    }
+
+    // 3. Tasks
+    match /tasks/{taskId} {
+      allow list: if isVerified(); // Secure list queries will use where clauses
+      allow get: if isVerified() && isValidId(taskId) && (resource.data.volunteerId == request.auth.uid || isAdmin());
+      allow create: if isVolunteer() && isValidId(taskId) && isValidTask(incoming()) && (
+                      (incoming().keys().hasAny(['reportId']) && exists(/databases/$(database)/documents/reports/$(incoming().reportId))) ||
+                      (incoming().keys().hasAny(['requirementId']) && exists(/databases/$(database)/documents/requirements/$(incoming().requirementId)))
+                    );
+      allow update: if isVerified() && isValidId(taskId) && (
+        (isOwner(existing().volunteerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'feedback'])) ||
+        isAdmin()
+      );
+    }
+
+    // 4. Volunteers (Metadata)
+    match /volunteers/{userId} {
+      allow read: if isVerified();
+      allow write: if isOwner(userId) || isAdmin();
+    }
+
+    // 5. Requirements
+    match /requirements/{reqId} {
+      allow list: if isVerified();
+      allow get: if isVerified();
+      allow create: if isVerifiedOrganizer() && isValidId(reqId) && isValidRequirement(incoming());
+      allow update: if isVerified() && isValidId(reqId) && (
+        (isOwner(existing().organizerId) && isVerifiedOrganizer() && isValidRequirement(incoming())) ||
+        // Action: Enlist/Complete (Volunteer)
+        (isVolunteer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        isAdmin()
+      );
+
+      match /messages/{msgId} {
+        allow read: if isVerified();
+        allow create: if isVerified() && isValidMessage(incoming());
+      }
+    }
+  }
+}

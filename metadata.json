@@ -1,0 +1,12 @@
+{
+  "name": "UnityGrid: Volunteer Coordination & Need Prioritization",
+  "description": "A comprehensive system for field data collection, AI-driven need prioritization, and real-time volunteer matching for NGOs and community groups.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "real-time-collaboration",
+    "data-visualization",
+    "ai-prioritization"
+  ]
+}

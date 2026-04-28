@@ -1,0 +1,36 @@
+type User @table {
+  name: String!
+  email: String!
+  password: String!
+  role: String! # Assuming role will be stored as a string, e.g., "VOLUNTEER" or "ORGANIZATION"
+}
+
+type Organization @table {
+  name: String!
+  description: String
+  location: String!
+  user: User!
+}
+
+type Opportunity @table {
+  title: String!
+  description: String!
+  location: String!
+  date: Timestamp!
+  requiredSkills: [String]
+  organization: Organization!
+}
+
+type Application @table(key: ["user", "opportunity"]) {
+  user: User!
+  opportunity: Opportunity!
+  status: String! # Assuming status will be stored as a string
+  appliedAt: Timestamp!
+}
+
+type Review @table(key: ["user", "organization"]) {
+  user: User!
+  organization: Organization!
+  rating: Int!
+  feedback: String!
+}
